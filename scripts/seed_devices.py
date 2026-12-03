@@ -46,7 +46,7 @@ def seed_devices() -> tuple[int, int]:
                 skipped += 1
                 continue
             service.register(DeviceCreate(
-                device_id=f"DEMO-{uuid4().hex}", name=name, device_type=device_type,
+                device_id=f"DEMO{uuid4().hex[:24]}1", name=name, device_type=device_type,
                 ip_address=ip_address, status=status,
             ))
             names.add(name)

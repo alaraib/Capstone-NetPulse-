@@ -27,7 +27,7 @@ def read_events(capfd):
 @pytest.fixture
 def device():
     return {
-        "device_id": "RTR-401", "name": "Branch Router", "device_type": "router",
+        "device_id": "RTR401", "name": "Branch Router", "device_type": "router",
         "ip_address": "192.168.10.41", "status": "online",
     }
 
@@ -99,12 +99,10 @@ def test_request_body_and_unsafe_device_id_not_logged(tracing_client, device, ca
     device["device_id"] = "unsafe device id"
     device["name"] = "DEMO-PRIVATE-BODY"
     response = tracing_client.post("/devices", json=device)
-    assert response.status_code == 201
+    assert response.status_code == 422
     output = capfd.readouterr().err
     assert "DEMO-PRIVATE-BODY" not in output
     assert "unsafe device id" not in output
-    events = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
-    assert [event["device_id"] for event in events if "device_id" in event] == ["[invalid]", "[invalid]"]
 
     device["status"] = "invalid"
     assert tracing_client.post("/devices", json=device).status_code == 422
@@ -122,7 +120,7 @@ def test_correlated_business_events_and_single_alert(tracing_client, device, cap
     assert all(event["level"] == "info" and event["timestamp"] for event in events)
 
     headers = {"X-Request-ID": "lab-trace-401"}
-    response = tracing_client.patch("/devices/RTR-401/status", json={"status": "offline"}, headers=headers)
+    response = tracing_client.patch("/devices/RTR401/status", json={"status": "offline"}, headers=headers)
     assert response.status_code == 200
     assert response.headers["X-Request-ID"] == "lab-trace-401"
     events = read_events(capfd)
@@ -132,7 +130,7 @@ def test_correlated_business_events_and_single_alert(tracing_client, device, cap
     assert all(event["request_id"] == "lab-trace-401" for event in events)
     assert events[-1]["path"] == "/devices/{device_id}/status"
     assert events[-1]["status_code"] == 200 and events[-1]["duration_ms"] >= 0
-    assert tracing_client.patch("/devices/RTR-401/status", json={"status": "offline"}).status_code == 200
+    assert tracing_client.patch("/devices/RTR401/status", json={"status": "offline"}).status_code == 200
     assert [event["event"] for event in read_events(capfd)] == ["request_completed"]
     assert len(tracing_client.get("/alerts").json()) == 1
 

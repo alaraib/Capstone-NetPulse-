@@ -11,7 +11,11 @@ import structlog
 from app.db import database, models
 from app.logging_config import SAFE_IDENTIFIER, configure_logging, safe_device_id
 from app.routes.devices import router
-from app.services.device_service import DeviceAlreadyExistsError, DeviceNotFoundError
+from app.services.device_service import (
+    DeviceAlreadyExistsError,
+    DeviceIpAlreadyExistsError,
+    DeviceNotFoundError,
+)
 
 
 @asynccontextmanager
@@ -69,6 +73,17 @@ async def device_already_exists_handler(
 	logger.warning(
 		"device_already_exists", error_type=type(error).__name__,
 		device_id=safe_device_id(error.device_id),
+	)
+	return JSONResponse(status_code=409, content={"detail": str(error)})
+
+
+@app.exception_handler(DeviceIpAlreadyExistsError)
+async def device_ip_already_exists_handler(
+	request: Request, error: DeviceIpAlreadyExistsError
+) -> JSONResponse:
+	logger.warning(
+		"device_ip_already_exists", error_type=type(error).__name__,
+		device_id="[invalid]",
 	)
 	return JSONResponse(status_code=409, content={"detail": str(error)})
 

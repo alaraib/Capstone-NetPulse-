@@ -21,7 +21,7 @@ For exact counts, start with an empty lab database; otherwise use new device IDs
 
 ```json
 {
-  "device_id": "RTR-101",
+  "device_id": "RTR101",
   "name": "Branch Router",
   "device_type": "router",
   "ip_address": "192.168.10.1",
@@ -33,7 +33,7 @@ Register a second device using `POST /devices`:
 
 ```json
 {
-  "device_id": "SW-102",
+  "device_id": "SW102",
   "name": "Floor Switch",
   "device_type": "switch",
   "ip_address": "192.168.10.2",
@@ -41,7 +41,7 @@ Register a second device using `POST /devices`:
 }
 ```
 
-`GET /devices/summary` now reports two online devices and the types `router` and `switch`. In `PATCH /devices/{device_id}/status`, enter `RTR-101` and submit `{"status": "offline"}`. The summary now reports one online and one offline device. Run `GET /alerts` to see one alert, then repeat the same PATCH and GET: the alert count remains one. `GET /devices/RTR-101/probe` returns a simulated reachable result without changing the saved status or alerts. Registering `RTR-101` again returns HTTP 409. An initially offline device does not generate an alert; a later online-to-offline transition does. Restarting preserves devices and alerts as long as the same database file is used. Do not delete that file unless its data is disposable.
+`GET /devices/summary` now reports two online devices and the types `router` and `switch`. In `PATCH /devices/{device_id}/status`, enter `RTR101` and submit `{"status": "offline"}`. The summary now reports one online and one offline device. Run `GET /alerts` to see one alert, then repeat the same PATCH and GET: the alert count remains one. `GET /devices/RTR-101/probe` returns a simulated reachable result without changing the saved status or alerts. Registering `RTR-101` again returns HTTP 409. An initially offline device does not generate an alert; a later online-to-offline transition does. Restarting preserves devices and alerts as long as the same database file is used. Do not delete that file unless its data is disposable.
 
 ## Async demo
 
@@ -68,7 +68,7 @@ npm run build
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal. The development server proxies `/devices` to the backend on port 8000. Use **Add Device** to register a device with its ID, name, type, and IPv4 address; new devices start online. Search and combine status and type filters in the inventory, or clear them to show all devices. Summary cards always reflect the full inventory.
+Open the Vite URL shown in the terminal. The development server proxies `/devices` to the backend on port 8000. Use **Add Device** to register a device with an ID, name, type, and IPv4 address; new devices start online. Device IDs must be 2-32 ASCII letters and numbers and include at least one of each. Names are trimmed, internal whitespace is normalized, control characters are rejected, and names are limited to 100 characters. Only string-form IPv4 addresses are accepted, and unexpected request fields are rejected. The backend remains authoritative even if client-side validation is bypassed. Search and combine status and type filters in the inventory, or clear them to show all devices. Summary cards always reflect the full inventory.
 
 ## Tests
 
@@ -83,7 +83,7 @@ Tests use fresh in-memory repositories or temporary SQLite files, never the live
 NetPulse writes one JSON object per application event. Fields include `event`, `level`, `timestamp`, `request_id`, and, for device events, `device_id`. A request ID identifies one HTTP request; a device ID identifies a device across many requests. Send an `X-Request-ID` containing 1-64 ASCII letters, digits, underscores or hyphens, or let the server generate one. The response returns the accepted or generated ID.
 
 ```bash
-curl -i -X PATCH http://127.0.0.1:8000/devices/RTR-401/status \
+curl -i -X PATCH http://127.0.0.1:8000/devices/RTR401/status \
   -H 'Content-Type: application/json' -H 'X-Request-ID: lab-trace-401' \
   -d '{"status":"offline"}'
 ```

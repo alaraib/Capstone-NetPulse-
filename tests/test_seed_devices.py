@@ -8,7 +8,7 @@ def test_seed_is_idempotent_and_preserves_existing_devices(session_factory) -> N
     with session_factory.begin() as session:
         service = DeviceService(SQLAlchemyDeviceRepository(session))
         original = service.register(DeviceCreate(
-            device_id="existing-uuid-style-id", name="Original", device_type="router",
+            device_id="existinguuidstyleid1", name="Original", device_type="router",
             ip_address="192.168.10.1", status="online",
         ))
 
@@ -32,11 +32,11 @@ def test_seed_skips_name_or_address_conflicts(session_factory) -> None:
     with session_factory.begin() as session:
         service = DeviceService(SQLAlchemyDeviceRepository(session))
         service.register(DeviceCreate(
-            device_id="original-name", name="Cisco-Core-Router-01", device_type="server",
+            device_id="originalname1", name="Cisco-Core-Router-01", device_type="server",
             ip_address="10.0.0.1", status="offline",
         ))
         service.register(DeviceCreate(
-            device_id="original-ip", name="Unrelated", device_type="server",
+            device_id="originalip1", name="Unrelated", device_type="server",
             ip_address="192.168.60.12", status="online",
         ))
 
@@ -44,7 +44,7 @@ def test_seed_skips_name_or_address_conflicts(session_factory) -> None:
     assert seed_devices() == (0, 15)
     with session_factory() as session:
         service = DeviceService(SQLAlchemyDeviceRepository(session))
-        assert service.get("original-name").ip_address.exploded == "10.0.0.1"
-        assert service.get("original-ip").name == "Unrelated"
+        assert service.get("originalname1").ip_address.exploded == "10.0.0.1"
+        assert service.get("originalip1").name == "Unrelated"
         assert len(service.list()) == 15
         assert service.list_alerts() == []

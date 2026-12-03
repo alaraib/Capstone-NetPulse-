@@ -50,8 +50,8 @@ export default function DeviceForm({ onClose, onSuccess }: Props) {
         <button type="button" className="icon-button" onClick={onClose} disabled={submitting} aria-label="Close form" title="Close"><X size={19} /></button>
       </div>
       <form onSubmit={handleSubmit}>
-        <label>Device ID<input name="device_id" required autoFocus placeholder="e.g. RTR-106" /></label>
-        <label>Device name<input name="name" required placeholder="e.g. Chennai-Edge-Router" /></label>
+        <label>Device ID<input name="device_id" required minLength={2} maxLength={32} pattern="(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]+" title="Include at least one letter and one number; use letters and numbers only" autoFocus placeholder="e.g. RTR106" /></label>
+        <label>Device name<input name="name" required minLength={1} maxLength={100} placeholder="e.g. Chennai-Edge-Router" /></label>
         <label>Device type<select name="device_type" defaultValue="router" required><option value="router">Router</option><option value="switch">Switch</option><option value="server">Server</option></select></label>
         <label>IP address<input name="ip_address" required inputMode="decimal" pattern={ipv4Pattern} title="Enter a valid IPv4 address" placeholder="e.g. 192.168.80.10" /></label>
         {error && <div className="form-error" role="alert">{error}</div>}

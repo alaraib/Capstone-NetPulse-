@@ -7,6 +7,7 @@ from app.models import DeviceCreate
 from app.repositories.device_repository import InMemoryDeviceRepository
 from app.services.device_service import (
     DeviceAlreadyExistsError,
+    DeviceIpAlreadyExistsError,
     DeviceNotFoundError,
     DeviceService,
 )
@@ -21,7 +22,7 @@ def service() -> DeviceService:
 @pytest.fixture
 def device() -> DeviceCreate:
     return DeviceCreate(
-        device_id="RTR-101",
+        device_id="RTR101",
         name="Branch Router",
         device_type="router",
         ip_address="192.168.10.1",
@@ -39,6 +40,13 @@ def test_duplicate_registration(service: DeviceService, device: DeviceCreate) ->
     service.register(device)
     with pytest.raises(DeviceAlreadyExistsError):
         service.register(device)
+
+
+def test_duplicate_ip_registration(service: DeviceService, device: DeviceCreate) -> None:
+    service.register(device)
+    same_ip = device.model_copy(update={"device_id": "RTR102", "name": "Another Router"})
+    with pytest.raises(DeviceIpAlreadyExistsError, match="192.168.10.1 already exists"):
+        service.register(same_ip)
 
 
 def test_missing_device(service: DeviceService) -> None:
@@ -96,9 +104,11 @@ def test_empty_summary(service: DeviceService) -> None:
 
 def test_populated_summary(service: DeviceService, device: DeviceCreate) -> None:
     service.register(device)
-    service.register(device.model_copy(update={"device_id": "SW-102", "device_type": "switch"}))
-    service.register(device.model_copy(update={"device_id": "RTR-103"}))
-    service.update_status("RTR-101", "offline")
+    service.register(device.model_copy(update={
+        "device_id": "SW102", "device_type": "switch", "ip_address": "192.168.10.2"
+    }))
+    service.register(device.model_copy(update={"device_id": "RTR103", "ip_address": "192.168.10.3"}))
+    service.update_status("RTR101", "offline")
     assert service.get_device_summary().model_dump() == {
         "total_devices": 3,
         "online_count": 2,
@@ -108,8 +118,8 @@ def test_populated_summary(service: DeviceService, device: DeviceCreate) -> None
 
 
 def test_simulated_probe() -> None:
-    assert asyncio.run(simulate_device_probe("RTR-101")) == {
-        "device_id": "RTR-101",
+    assert asyncio.run(simulate_device_probe("RTR101")) == {
+        "device_id": "RTR101",
         "reachable": True,
         "simulated": True,
     }

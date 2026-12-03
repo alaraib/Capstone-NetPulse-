@@ -37,7 +37,10 @@ export async function registerDevice(device: NewDevice): Promise<Device> {
     body: JSON.stringify(device),
   })
   if (!response.ok) {
-    if (response.status === 409) throw new Error('A device with this ID already exists.')
+    if (response.status === 409) {
+      const body = await response.json().catch(() => null) as { detail?: string } | null
+      throw new Error(body?.detail || 'A device with this ID or IP address already exists.')
+    }
     if (response.status === 422) throw new Error('Check the device details and try again.')
     throw new Error('Could not register the device. Please try again.')
   }

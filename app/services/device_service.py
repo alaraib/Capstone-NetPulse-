@@ -24,6 +24,12 @@ class DeviceNotFoundError(Exception):
         super().__init__(f"Device {device_id} not found")
 
 
+class DeviceIpAlreadyExistsError(Exception):
+    def __init__(self, ip_address: str) -> None:
+        self.ip_address = ip_address
+        super().__init__(f"Device IP address {ip_address} already exists")
+
+
 class DeviceService:
     def __init__(self, repository: DeviceRepository) -> None:
         self.repository = repository
@@ -31,6 +37,9 @@ class DeviceService:
     def register(self, device: DeviceCreate) -> DeviceResponse:
         if self.repository.get_device(device.device_id) is not None:
             raise DeviceAlreadyExistsError(device.device_id)
+        ip_address = str(device.ip_address)
+        if any(str(existing.ip_address) == ip_address for existing in self.repository.list_devices()):
+            raise DeviceIpAlreadyExistsError(ip_address)
         registered = self.repository.add_device(DeviceResponse(**device.model_dump()))
         logger.info("device_registered", device_id=safe_device_id(device.device_id))
         return registered

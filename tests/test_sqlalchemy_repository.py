@@ -12,7 +12,7 @@ def test_persistence_across_sessions(session_factory) -> None:
     unit = database.get_session()
     service = DeviceService(SQLAlchemyDeviceRepository(next(unit)))
     device = DeviceCreate(
-        device_id="RTR-101", name="Router", device_type="router", ip_address="192.168.10.1"
+        device_id="RTR101", name="Router", device_type="router", ip_address="192.168.10.1"
     )
     service.register(device)
     with pytest.raises(StopIteration):
@@ -20,9 +20,9 @@ def test_persistence_across_sessions(session_factory) -> None:
 
     unit = database.get_session()
     service = DeviceService(SQLAlchemyDeviceRepository(next(unit)))
-    assert service.get("RTR-101").status == "online"
-    service.update_status("RTR-101", "offline")
-    service.update_status("RTR-101", "offline")
+    assert service.get("RTR101").status == "online"
+    service.update_status("RTR101", "offline")
+    service.update_status("RTR101", "offline")
     with pytest.raises(StopIteration):
         next(unit)
 
@@ -34,7 +34,7 @@ def test_persistence_across_sessions(session_factory) -> None:
         }
         alerts = service.list_alerts()
         assert len(alerts) == 1
-        assert alerts[0].device_id == "RTR-101"
+        assert alerts[0].device_id == "RTR101"
         assert alerts[0].timestamp.utcoffset() == timedelta(0)
 
 
@@ -42,7 +42,7 @@ def test_status_and_alert_rollback_together(session_factory) -> None:
     with session_factory.begin() as session:
         DeviceService(SQLAlchemyDeviceRepository(session)).register(
             DeviceCreate(
-                device_id="RTR-101", name="Router", device_type="router",
+                device_id="RTR101", name="Router", device_type="router",
                 ip_address="192.168.10.1",
             )
         )
@@ -50,12 +50,12 @@ def test_status_and_alert_rollback_together(session_factory) -> None:
     unit = database.get_session()
     session = next(unit)
     service = DeviceService(SQLAlchemyDeviceRepository(session))
-    service.update_status("RTR-101", "offline")
+    service.update_status("RTR101", "offline")
     session.flush()
     with pytest.raises(RuntimeError, match="injected failure"):
         unit.throw(RuntimeError("injected failure"))
 
     with session_factory() as session:
         service = DeviceService(SQLAlchemyDeviceRepository(session))
-        assert service.get("RTR-101").status == "online"
+        assert service.get("RTR101").status == "online"
         assert service.list_alerts() == []
