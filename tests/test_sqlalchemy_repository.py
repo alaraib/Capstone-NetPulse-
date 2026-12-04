@@ -12,7 +12,10 @@ def test_persistence_across_sessions(session_factory) -> None:
     unit = database.get_session()
     service = DeviceService(SQLAlchemyDeviceRepository(next(unit)))
     device = DeviceCreate(
-        device_id="RTR101", name="Router", device_type="router", ip_address="192.168.10.1"
+        device_id="RTR101",
+        name="Router",
+        device_type="router",
+        ip_address="192.168.10.1",
     )
     service.register(device)
     with pytest.raises(StopIteration):
@@ -29,7 +32,9 @@ def test_persistence_across_sessions(session_factory) -> None:
     with session_factory() as session:
         service = DeviceService(SQLAlchemyDeviceRepository(session))
         assert service.get_device_summary().model_dump() == {
-            "total_devices": 1, "online_count": 0, "offline_count": 1,
+            "total_devices": 1,
+            "online_count": 0,
+            "offline_count": 1,
             "device_types": ["router"],
         }
         alerts = service.list_alerts()
@@ -42,7 +47,9 @@ def test_status_and_alert_rollback_together(session_factory) -> None:
     with session_factory.begin() as session:
         DeviceService(SQLAlchemyDeviceRepository(session)).register(
             DeviceCreate(
-                device_id="RTR101", name="Router", device_type="router",
+                device_id="RTR101",
+                name="Router",
+                device_type="router",
                 ip_address="192.168.10.1",
             )
         )

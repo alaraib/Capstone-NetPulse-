@@ -14,10 +14,15 @@ def main() -> None:
             Base.metadata.create_all(engine)
             sessions = sessionmaker(bind=engine)
             with sessions.begin() as session:
-                session.add(DeviceRow(
-                    device_id="DEMO-1", name="Demo Router", device_type="router",
-                    ip_address="192.168.10.1", status="online",
-                ))
+                session.add(
+                    DeviceRow(
+                        device_id="DEMO-1",
+                        name="Demo Router",
+                        device_type="router",
+                        ip_address="192.168.10.1",
+                        status="online",
+                    )
+                )
                 print("Create: added DEMO-1")
             with sessions.begin() as session:
                 device = session.get(DeviceRow, "DEMO-1")

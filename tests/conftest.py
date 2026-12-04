@@ -2,8 +2,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.db import database
-from app.db import models
+from app.db import database, models
 
 
 @pytest.fixture

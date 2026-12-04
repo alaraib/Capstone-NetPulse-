@@ -4,7 +4,6 @@ import sys
 
 import structlog
 
-
 SENSITIVE_FIELDS = {"password", "token", "api_key", "authorization", "secret"}
 SAFE_IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 _configured = False

@@ -5,7 +5,6 @@ from unicodedata import category
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-
 DeviceType = Literal["router", "switch", "server"]
 DeviceStatus = Literal["online", "offline"]
 
@@ -21,7 +20,7 @@ class DeviceCreate(BaseModel):
                 "ip_address": "192.168.10.1",
                 "status": "online",
             }
-        }
+        },
     )
 
     device_id: str = Field(min_length=2, max_length=32, strict=True)
@@ -93,3 +92,39 @@ class AlertResponse(BaseModel):
     device_id: str
     message: str
     timestamp: datetime
+
+
+class AnalyticsAlertResponse(BaseModel):
+    alert_id: int
+    device_id: str
+    device_name: str | None
+    device_type: DeviceType | None
+    message: str
+    timestamp: datetime
+
+
+class DeviceTypeAnalytics(BaseModel):
+    device_type: DeviceType
+    total_count: int
+    online_count: int
+    offline_count: int
+
+
+class DeviceAlertAnalytics(BaseModel):
+    device_id: str
+    device_name: str
+    device_type: DeviceType
+    alert_count: int
+    latest_alert: AnalyticsAlertResponse | None
+
+
+class DeviceAnalyticsResponse(BaseModel):
+    total_devices: int
+    online_devices: int
+    offline_devices: int
+    total_alerts: int
+    repeated_alert_device_count: int
+    devices_by_type: list[DeviceTypeAnalytics]
+    alert_counts_by_device: list[DeviceAlertAnalytics]
+    repeated_alert_devices: list[DeviceAlertAnalytics]
+    latest_alerts: list[AnalyticsAlertResponse]

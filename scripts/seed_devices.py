@@ -1,6 +1,6 @@
+import sys
 from contextlib import contextmanager
 from pathlib import Path
-import sys
 from uuid import uuid4
 
 if __package__ in (None, ""):
@@ -11,7 +11,6 @@ from app.logging_config import configure_logging
 from app.models import DeviceCreate
 from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceRepository
 from app.services.device_service import DeviceService
-
 
 DEMO_DEVICES = [
     ("Cisco-Core-Router-01", "router", "192.168.60.11", "online"),
@@ -45,10 +44,15 @@ def seed_devices() -> tuple[int, int]:
             if name in names or ip_address in addresses:
                 skipped += 1
                 continue
-            service.register(DeviceCreate(
-                device_id=f"DEMO{uuid4().hex[:24]}1", name=name, device_type=device_type,
-                ip_address=ip_address, status=status,
-            ))
+            service.register(
+                DeviceCreate(
+                    device_id=f"DEMO{uuid4().hex[:24]}1",
+                    name=name,
+                    device_type=device_type,
+                    ip_address=ip_address,
+                    status=status,
+                )
+            )
             names.add(name)
             addresses.add(ip_address)
             inserted += 1

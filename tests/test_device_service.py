@@ -42,9 +42,13 @@ def test_duplicate_registration(service: DeviceService, device: DeviceCreate) ->
         service.register(device)
 
 
-def test_duplicate_ip_registration(service: DeviceService, device: DeviceCreate) -> None:
+def test_duplicate_ip_registration(
+    service: DeviceService, device: DeviceCreate
+) -> None:
     service.register(device)
-    same_ip = device.model_copy(update={"device_id": "RTR102", "name": "Another Router"})
+    same_ip = device.model_copy(
+        update={"device_id": "RTR102", "name": "Another Router"}
+    )
     with pytest.raises(DeviceIpAlreadyExistsError, match="192.168.10.1 already exists"):
         service.register(same_ip)
 
@@ -80,7 +84,9 @@ def test_offline_transition_and_repeated_update(
     assert len(service.list_alerts()) == 2
 
 
-def test_repository_returns_copies(service: DeviceService, device: DeviceCreate) -> None:
+def test_repository_returns_copies(
+    service: DeviceService, device: DeviceCreate
+) -> None:
     registered = service.register(device)
     registered.status = "offline"
     assert service.get(device.device_id).status == "online"
@@ -104,10 +110,18 @@ def test_empty_summary(service: DeviceService) -> None:
 
 def test_populated_summary(service: DeviceService, device: DeviceCreate) -> None:
     service.register(device)
-    service.register(device.model_copy(update={
-        "device_id": "SW102", "device_type": "switch", "ip_address": "192.168.10.2"
-    }))
-    service.register(device.model_copy(update={"device_id": "RTR103", "ip_address": "192.168.10.3"}))
+    service.register(
+        device.model_copy(
+            update={
+                "device_id": "SW102",
+                "device_type": "switch",
+                "ip_address": "192.168.10.2",
+            }
+        )
+    )
+    service.register(
+        device.model_copy(update={"device_id": "RTR103", "ip_address": "192.168.10.3"})
+    )
     service.update_status("RTR101", "offline")
     assert service.get_device_summary().model_dump() == {
         "total_devices": 3,

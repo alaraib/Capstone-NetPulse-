@@ -12,7 +12,14 @@ import {
   Search,
   Server,
 } from 'lucide-react'
-import { listDevices, type Device, type DeviceStatus, type DeviceType } from './api'
+import {
+  getDeviceAnalytics,
+  listDevices,
+  type Device,
+  type DeviceAnalytics,
+  type DeviceStatus,
+  type DeviceType,
+} from './api'
 import DeviceForm from './DeviceForm'
 import './dashboard.css'
 
@@ -20,6 +27,11 @@ type InventoryState =
   | { kind: 'loading' }
   | { kind: 'error' }
   | { kind: 'ready'; devices: Device[]; updatedAt: Date }
+
+type AnalyticsState =
+  | { kind: 'loading' }
+  | { kind: 'error' }
+  | { kind: 'ready'; data: DeviceAnalytics }
 
 function App() {
   const [inventory, setInventory] = useState<InventoryState>({ kind: 'loading' })
@@ -30,6 +42,7 @@ function App() {
   const [status, setStatus] = useState<DeviceStatus | ''>('')
   const [deviceType, setDeviceType] = useState<DeviceType | ''>('')
   const [filteredInventory, setFilteredInventory] = useState<InventoryState>({ kind: 'loading' })
+  const [analytics, setAnalytics] = useState<AnalyticsState>({ kind: 'loading' })
   const hasFilters = Boolean(search.trim() || status || deviceType)
 
   useEffect(() => {
@@ -46,6 +59,23 @@ function App() {
     }
 
     void loadDevices()
+    return () => controller.abort()
+  }, [refresh])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadAnalytics() {
+      setAnalytics({ kind: 'loading' })
+      try {
+        const data = await getDeviceAnalytics(controller.signal)
+        if (!controller.signal.aborted) setAnalytics({ kind: 'ready', data })
+      } catch {
+        if (!controller.signal.aborted) setAnalytics({ kind: 'error' })
+      }
+    }
+
+    void loadAnalytics()
     return () => controller.abort()
   }, [refresh])
 
@@ -128,6 +158,43 @@ function App() {
             </article>
           </section>
           {inventory.kind === 'error' && hasFilters && <div className="summary-error" role="alert">Could not load inventory totals. <button type="button" onClick={() => setRefresh((current) => current + 1)}>Try again</button></div>}
+
+          <section className="analytics-grid" aria-label="Device and alert analytics">
+            <article className="analytics-panel">
+              <div className="analytics-panel-heading"><div><div className="section-label">DEVICE HEALTH</div><h3>Devices by type</h3></div><Network size={18} aria-hidden="true" /></div>
+              {analytics.kind === 'loading' && <div className="analytics-state" role="status">Loading device analytics...</div>}
+              {analytics.kind === 'error' && <div className="analytics-state analytics-error" role="alert">Device analytics unavailable. <button type="button" onClick={() => setRefresh((current) => current + 1)}>Retry</button></div>}
+              {analytics.kind === 'ready' && analytics.data.devices_by_type.length === 0 && <div className="analytics-state">No device data yet.</div>}
+              {analytics.kind === 'ready' && analytics.data.devices_by_type.length > 0 && <>
+                <div className="bar-legend"><span><i className="legend-online" /> Online</span><span><i className="legend-offline" /> Offline</span></div>
+                <div className="type-bars">{analytics.data.devices_by_type.map((row) => {
+                  const onlineWidth = row.total_count ? `${(row.online_count / row.total_count) * 100}%` : '0%'
+                  const offlineWidth = row.total_count ? `${(row.offline_count / row.total_count) * 100}%` : '0%'
+                  return <div className="type-bar-row" key={row.device_type}>
+                    <div className="type-bar-label"><strong>{row.device_type}</strong><span>{row.total_count}</span></div>
+                    <div className="stacked-bar" role="img" aria-label={`${row.device_type}: ${row.online_count} online, ${row.offline_count} offline`}>
+                      <span className="bar-online" style={{ width: onlineWidth }} />
+                      <span className="bar-offline" style={{ width: offlineWidth }} />
+                    </div>
+                    <div className="bar-counts"><span>{row.online_count} online</span><span>{row.offline_count} offline</span></div>
+                  </div>
+                })}</div>
+              </>}
+            </article>
+
+            <article className="analytics-panel">
+              <div className="analytics-panel-heading"><div><div className="section-label">ALERT ACTIVITY</div><h3>Alert analytics</h3></div><CircleAlert size={18} aria-hidden="true" /></div>
+              {analytics.kind === 'loading' && <div className="analytics-state" role="status">Loading alert analytics...</div>}
+              {analytics.kind === 'error' && <div className="analytics-state analytics-error" role="alert">Alert analytics unavailable. <button type="button" onClick={() => setRefresh((current) => current + 1)}>Retry</button></div>}
+              {analytics.kind === 'ready' && <>
+                <div className="alert-totals"><div><span>Total alerts</span><strong>{analytics.data.total_alerts}</strong></div><div><span>Repeated-alert devices</span><strong>{analytics.data.repeated_alert_device_count}</strong></div></div>
+                <div className="alert-subheading">Repeated alerts</div>
+                {analytics.data.repeated_alert_devices.length === 0 ? <div className="analytics-state compact-state">No devices have repeated alerts.</div> : <div className="repeated-alert-list">{analytics.data.repeated_alert_devices.map((device) => <div className="repeated-alert-row" key={device.device_id}><div><strong>{device.device_name}</strong><span>{device.device_id} · {device.device_type}</span></div><b>{device.alert_count}</b></div>)}</div>}
+                <div className="alert-subheading latest-heading">Latest alerts</div>
+                {analytics.data.latest_alerts.length === 0 ? <div className="analytics-state compact-state">No alerts recorded.</div> : <div className="latest-alert-list">{analytics.data.latest_alerts.slice(0, 4).map((alert) => <div className="latest-alert" key={alert.alert_id}><span className="latest-alert-dot" /><div><strong>{alert.device_name ?? 'Unknown device'} <small>{alert.device_id}</small></strong><p>{alert.message}</p><time dateTime={alert.timestamp}>{new Date(alert.timestamp).toLocaleString()}</time></div></div>)}</div>}
+              </>}
+            </article>
+          </section>
 
           <section className="inventory" aria-labelledby="inventory-title">
             <div className="inventory-heading">

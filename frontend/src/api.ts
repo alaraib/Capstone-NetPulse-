@@ -17,6 +17,48 @@ export type DeviceFilters = {
   device_type: DeviceType | ''
 }
 
+export type AnalyticsAlert = {
+  alert_id: number
+  device_id: string
+  device_name: string | null
+  device_type: DeviceType | null
+  message: string
+  timestamp: string
+}
+
+export type DeviceTypeAnalytics = {
+  device_type: DeviceType
+  total_count: number
+  online_count: number
+  offline_count: number
+}
+
+export type DeviceAlertAnalytics = {
+  device_id: string
+  device_name: string
+  device_type: DeviceType
+  alert_count: number
+  latest_alert: AnalyticsAlert | null
+}
+
+export type DeviceAnalytics = {
+  total_devices: number
+  online_devices: number
+  offline_devices: number
+  total_alerts: number
+  repeated_alert_device_count: number
+  devices_by_type: DeviceTypeAnalytics[]
+  alert_counts_by_device: DeviceAlertAnalytics[]
+  repeated_alert_devices: DeviceAlertAnalytics[]
+  latest_alerts: AnalyticsAlert[]
+}
+
+export async function getDeviceAnalytics(signal: AbortSignal): Promise<DeviceAnalytics> {
+  const response = await fetch('/analytics/devices', { signal })
+  if (!response.ok) throw new Error('Unable to load device analytics')
+  return response.json() as Promise<DeviceAnalytics>
+}
+
 export async function listDevices(signal: AbortSignal, filters?: DeviceFilters): Promise<Device[]> {
   const params = new URLSearchParams()
   if (filters?.search.trim()) params.set('search', filters.search.trim())

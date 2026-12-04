@@ -57,6 +57,16 @@ Run `python -m examples.sqlite_crud_demo` to see create, read, update and delete
 
 Run `python scripts/seed_devices.py` from the project root to add the 15 demo devices. Repeating the command skips devices whose names or IP addresses already exist; it does not overwrite existing records. Devices created offline do not generate alerts.
 
+## SQLite analytics
+
+`GET /analytics/devices` returns device totals, online/offline counts grouped by device type, alert totals, alert counts per device, devices with repeated alerts, and the latest alert per device. It uses the actual `devices` and `alerts` tables and matches them on `device_id`; the current schema has no declared foreign key or ORM relationship. Devices with no alerts remain in the response with `alert_count: 0` and `latest_alert: null`.
+
+The analytics repository demonstrates conditional `COUNT`, `GROUP BY`, an inner join with `HAVING COUNT(...) > 1` for repeated alerts, a left outer join for all devices, and a `ROW_NUMBER()` latest-alert subquery ordered by timestamp and alert ID. Query plans were inspected with `EXPLAIN QUERY PLAN`; with 24 devices and 6 alerts, SQLite uses the device primary-key index and a temporary automatic alert index. No persistent index was added for this small local dataset.
+
+To create four clearly marked, repeatable demo alerts after backing up `netpulse.db`, run `python scripts/seed_h7_demo_alerts.py`. Repeating it skips existing `[H7-DEMO-...]` messages. Remove only those demo rows with `python scripts/seed_h7_demo_alerts.py --cleanup`; ordinary alerts and device rows are not removed.
+
+Verified local result: 24 devices (18 online, 6 offline), 6 total alerts, and one repeated-alert device (`RTR-401`, 3 alerts). The pre-seed database backup is `/tmp/NetPulse_H7_before_demo_alerts_20261204-051355.db`.
+
 ## Dashboard
 
 With the backend running, use a second terminal:
