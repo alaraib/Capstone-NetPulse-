@@ -15,7 +15,7 @@ from app.services.device_service import DeviceService
 
 
 @pytest.fixture
-def tracing_client(override_session):
+def tracing_client(override_session, override_admin):
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client
 

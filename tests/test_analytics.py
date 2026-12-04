@@ -129,7 +129,9 @@ def test_analytics_aggregates_joins_and_latest_alerts(session_factory) -> None:
     assert all(alert.timestamp.tzinfo is not None for alert in result.latest_alerts)
 
 
-def test_analytics_api_uses_isolated_session(session_factory, override_session) -> None:
+def test_analytics_api_uses_isolated_session(
+    session_factory, override_session, override_admin
+) -> None:
     _insert_analytics_sample(session_factory)
 
     with TestClient(app) as client:

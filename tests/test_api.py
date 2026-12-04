@@ -11,7 +11,7 @@ from app.services.device_service import DeviceService
 
 
 @pytest.fixture(params=["memory", "sqlite"])
-def client(request, override_session):
+def client(request, override_session, override_admin):
     if request.param == "memory":
         service = DeviceService(InMemoryDeviceRepository())
         app.dependency_overrides[get_device_service] = lambda: service
@@ -105,8 +105,10 @@ def test_registration_cleans_name_and_rejects_unknown_fields(
 
 def test_openapi_contract(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
-    assert sum(len(methods) for methods in paths.values()) == 9
+    assert sum(len(methods) for methods in paths.values()) == 11
     assert "get" in paths["/analytics/devices"]
+    assert "post" in paths["/auth/login"]
+    assert "get" in paths["/auth/me"]
     assert "get" in paths["/devices/summary"]
     assert "get" in paths["/devices/{device_id}/probe"]
     assert "409" in paths["/devices"]["post"]["responses"]
@@ -194,7 +196,7 @@ def test_summary_probe_and_errors(client: TestClient) -> None:
 
 
 def test_commit_failure_does_not_send_success(
-    session_factory, override_session, monkeypatch
+    session_factory, override_session, override_admin, monkeypatch
 ) -> None:
     class FailingSession(Session):
         def commit(self) -> None:

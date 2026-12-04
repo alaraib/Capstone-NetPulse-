@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { registerDevice, type DeviceType } from './api'
+import { ApiError, type AuthenticatedApiClient, type DeviceType } from './api'
 
 type Props = {
+  api: AuthenticatedApiClient
   onClose: () => void
   onSuccess: (name: string) => void
 }
 
 const ipv4Pattern = '(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}'
 
-export default function DeviceForm({ onClose, onSuccess }: Props) {
+export default function DeviceForm({ api, onClose, onSuccess }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const requestController = useRef<AbortController | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     dialogRef.current?.showModal()
+    return () => requestController.current?.abort()
   }, [])
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -34,12 +37,27 @@ export default function DeviceForm({ onClose, onSuccess }: Props) {
     }
     setError('')
     setSubmitting(true)
+    const controller = new AbortController()
+    requestController.current = controller
     try {
-      await registerDevice(device)
-      onSuccess(device.name)
+      await api.registerDevice(device, controller.signal)
+      if (!controller.signal.aborted) onSuccess(device.name)
     } catch (failure) {
-      setError(failure instanceof TypeError ? 'Cannot connect to the API. Please try again.' : failure instanceof Error ? failure.message : 'Could not register the device.')
-      setSubmitting(false)
+      if (controller.signal.aborted) return
+      if (failure instanceof ApiError && failure.status === 403) {
+        setError('Your account does not have permission to register devices.')
+      } else if (failure instanceof ApiError && failure.status === 409) {
+        setError(failure.message)
+      } else if (failure instanceof ApiError && failure.status === 422) {
+        setError(failure.message)
+      } else {
+        setError('Could not register the device. Check your connection and try again.')
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setSubmitting(false)
+        requestController.current = null
+      }
     }
   }
 

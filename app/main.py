@@ -6,10 +6,13 @@ from uuid import uuid4
 
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
+from app.config import CORS_ORIGINS
 from app.db import database, models
 from app.logging_config import SAFE_IDENTIFIER, configure_logging, safe_device_id
+from app.routes.auth import router as auth_router
 from app.routes.analytics import router as analytics_router
 from app.routes.devices import router
 from app.services.device_service import (
@@ -27,6 +30,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="NetPulse", description="Device monitoring API", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(CORS_ORIGINS),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+)
 logger = structlog.get_logger("netpulse.requests")
 
 
@@ -43,6 +53,9 @@ async def request_tracing(request: Request, call_next):
         response = await call_next(request)
         status_code = response.status_code
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         return response
     except Exception as error:
         frames = traceback.extract_tb(error.__traceback__)
@@ -114,9 +127,15 @@ async def unexpected_error_handler(
     return PlainTextResponse(
         "Internal Server Error",
         status_code=500,
-        headers={"X-Request-ID": request.state.request_id},
+        headers={
+            "X-Request-ID": request.state.request_id,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+        },
     )
 
 
+app.include_router(auth_router)
 app.include_router(router)
 app.include_router(analytics_router)

@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
   Boxes,
   CircleAlert,
+  LogOut,
   Network,
   Plus,
   RefreshCw,
@@ -13,10 +14,10 @@ import {
   Server,
 } from 'lucide-react'
 import {
-  getDeviceAnalytics,
-  listDevices,
+  ApiError,
+  type AuthUser,
+  type AuthenticatedApiClient,
   type Device,
-  type DeviceAnalytics,
   type DeviceStatus,
   type DeviceType,
 } from './api'
@@ -31,9 +32,15 @@ type InventoryState =
 type AnalyticsState =
   | { kind: 'loading' }
   | { kind: 'error' }
-  | { kind: 'ready'; data: DeviceAnalytics }
+  | { kind: 'ready'; data: import('./api').DeviceAnalytics }
 
-function App() {
+type Props = {
+  api: AuthenticatedApiClient
+  user: AuthUser
+  onLogout: () => void
+}
+
+function Dashboard({ api, user, onLogout }: Props) {
   const [inventory, setInventory] = useState<InventoryState>({ kind: 'loading' })
   const [refresh, setRefresh] = useState(0)
   const [showForm, setShowForm] = useState(false)
@@ -43,6 +50,10 @@ function App() {
   const [deviceType, setDeviceType] = useState<DeviceType | ''>('')
   const [filteredInventory, setFilteredInventory] = useState<InventoryState>({ kind: 'loading' })
   const [analytics, setAnalytics] = useState<AnalyticsState>({ kind: 'loading' })
+  const [writeError, setWriteError] = useState('')
+  const [statusDrafts, setStatusDrafts] = useState<Record<string, DeviceStatus>>({})
+  const [updatingIds, setUpdatingIds] = useState<string[]>([])
+  const writeRequests = useRef(new Set<AbortController>())
   const hasFilters = Boolean(search.trim() || status || deviceType)
 
   useEffect(() => {
@@ -51,7 +62,7 @@ function App() {
     async function loadDevices() {
       setInventory({ kind: 'loading' })
       try {
-        const devices = await listDevices(controller.signal)
+        const devices = await api.listDevices(controller.signal)
         if (!controller.signal.aborted) setInventory({ kind: 'ready', devices, updatedAt: new Date() })
       } catch {
         if (!controller.signal.aborted) setInventory({ kind: 'error' })
@@ -60,7 +71,7 @@ function App() {
 
     void loadDevices()
     return () => controller.abort()
-  }, [refresh])
+  }, [api, refresh])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -68,7 +79,7 @@ function App() {
     async function loadAnalytics() {
       setAnalytics({ kind: 'loading' })
       try {
-        const data = await getDeviceAnalytics(controller.signal)
+        const data = await api.getDeviceAnalytics(controller.signal)
         if (!controller.signal.aborted) setAnalytics({ kind: 'ready', data })
       } catch {
         if (!controller.signal.aborted) setAnalytics({ kind: 'error' })
@@ -77,7 +88,7 @@ function App() {
 
     void loadAnalytics()
     return () => controller.abort()
-  }, [refresh])
+  }, [api, refresh])
 
   useEffect(() => {
     if (!hasFilters) return
@@ -86,7 +97,7 @@ function App() {
     async function loadFilteredDevices() {
       setFilteredInventory({ kind: 'loading' })
       try {
-        const devices = await listDevices(controller.signal, { search, status, device_type: deviceType })
+        const devices = await api.listDevices(controller.signal, { search, status, device_type: deviceType })
         if (!controller.signal.aborted) setFilteredInventory({ kind: 'ready', devices, updatedAt: new Date() })
       } catch {
         if (!controller.signal.aborted) setFilteredInventory({ kind: 'error' })
@@ -95,7 +106,45 @@ function App() {
 
     void loadFilteredDevices()
     return () => controller.abort()
-  }, [search, status, deviceType, hasFilters, refresh])
+  }, [api, search, status, deviceType, hasFilters, refresh])
+
+  useEffect(() => () => {
+    for (const controller of writeRequests.current) controller.abort()
+    writeRequests.current.clear()
+  }, [])
+
+  async function saveDeviceStatus(device: Device) {
+    const nextStatus = statusDrafts[device.device_id] ?? device.status
+    if (nextStatus === device.status) return
+    const controller = new AbortController()
+    writeRequests.current.add(controller)
+    setUpdatingIds((ids) => [...ids, device.device_id])
+    setWriteError('')
+    try {
+      await api.updateDeviceStatus(device.device_id, nextStatus, controller.signal)
+      if (!controller.signal.aborted) {
+        setStatusDrafts((drafts) => {
+          const next = { ...drafts }
+          delete next[device.device_id]
+          return next
+        })
+        setRefresh((current) => current + 1)
+      }
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        setWriteError(failure instanceof ApiError && failure.status === 403
+          ? 'Your account does not have permission to change device status.'
+          : failure instanceof ApiError && failure.status === 422
+            ? 'The status value was rejected. Refresh and try again.'
+            : 'Could not update device status. Please try again.')
+      }
+    } finally {
+      writeRequests.current.delete(controller)
+      if (!controller.signal.aborted) {
+        setUpdatingIds((ids) => ids.filter((id) => id !== device.device_id))
+      }
+    }
+  }
 
   const devices = inventory.kind === 'ready' ? inventory.devices : []
   const displayedInventory = hasFilters ? filteredInventory : inventory
@@ -119,7 +168,10 @@ function App() {
       <div className="workspace">
         <header className="topbar">
           <div className="breadcrumbs"><span>Workspace</span><span className="separator">/</span><strong>Inventory</strong></div>
-          <div className="topbar-label"><span className="topbar-dot" /> NETWORK OPERATIONS</div>
+          <div className="account-controls">
+            <div className="account-identity"><strong>{user.username}</strong><span>{user.role}</span></div>
+            <button type="button" className="logout-button" onClick={onLogout} title="Sign out"><LogOut size={15} aria-hidden="true" /><span>Sign out</span></button>
+          </div>
         </header>
 
         <main className="content">
@@ -133,12 +185,13 @@ function App() {
               <button className="refresh-button" type="button" onClick={() => setRefresh((current) => current + 1)} disabled={inventory.kind === 'loading'} title="Refresh inventory">
                 <RefreshCw size={16} aria-hidden="true" /> <span>Refresh</span>
               </button>
-              <button className="primary-button" type="button" onClick={() => { setSuccess(''); setShowForm(true) }}><Plus size={16} aria-hidden="true" /> Add Device</button>
+              {user.role === 'admin' && <button className="primary-button" type="button" onClick={() => { setSuccess(''); setShowForm(true) }}><Plus size={16} aria-hidden="true" /> Add Device</button>}
             </div>
           </div>
 
           {success && <div className="success-message" role="status">{success}</div>}
-          {showForm && <DeviceForm onClose={() => setShowForm(false)} onSuccess={(name) => { setShowForm(false); setSuccess(`${name} added successfully.`); setRefresh((current) => current + 1) }} />}
+          {showForm && <DeviceForm api={api} onClose={() => setShowForm(false)} onSuccess={(name) => { setShowForm(false); setSuccess(`${name} added successfully.`); setRefresh((current) => current + 1) }} />}
+          {writeError && <div className="summary-error" role="alert">{writeError}</div>}
 
           <section className="metrics" aria-label="Device summary">
             <article className="metric metric-total">
@@ -215,7 +268,7 @@ function App() {
             {displayedInventory.kind === 'ready' && displayedDevices.length > 0 && (
               <div className="table-scroll">
                 <table>
-                  <thead><tr><th scope="col">Device</th><th scope="col">Device ID</th><th scope="col">Type</th><th scope="col">IP address</th><th scope="col">Status</th></tr></thead>
+                  <thead><tr><th scope="col">Device</th><th scope="col">Device ID</th><th scope="col">Type</th><th scope="col">IP address</th><th scope="col">Status</th>{user.role === 'admin' && <th scope="col">Actions</th>}</tr></thead>
                   <tbody>{displayedDevices.map((device) => (
                     <tr key={device.device_id}>
                       <td><div className="device-name"><span className="device-icon">{device.device_type === 'server' ? <Server size={17} /> : <Router size={17} />}</span><strong>{device.name}</strong></div></td>
@@ -223,6 +276,7 @@ function App() {
                       <td><span className="type-label">{device.device_type}</span></td>
                       <td className="ip-address">{device.ip_address}</td>
                       <td><span className={`status-pill ${device.status}`}><span className={`status-dot ${device.status}`} />{device.status === 'online' ? 'Online' : 'Offline'}</span></td>
+                      {user.role === 'admin' && <td><div className="status-actions"><label className="visually-hidden" htmlFor={`status-${device.device_id}`}>Set status for {device.name}</label><select id={`status-${device.device_id}`} value={statusDrafts[device.device_id] ?? device.status} onChange={(event) => setStatusDrafts((drafts) => ({ ...drafts, [device.device_id]: event.target.value as DeviceStatus }))}><option value="online">Online</option><option value="offline">Offline</option></select><button type="button" className="save-status-button" disabled={(statusDrafts[device.device_id] ?? device.status) === device.status || updatingIds.includes(device.device_id)} onClick={() => void saveDeviceStatus(device)}>{updatingIds.includes(device.device_id) ? 'Saving…' : 'Save'}</button></div></td>}
                     </tr>
                   ))}</tbody>
                 </table>
@@ -237,4 +291,4 @@ function App() {
   )
 }
 
-export default App
+export default Dashboard

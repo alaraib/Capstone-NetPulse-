@@ -31,3 +31,24 @@ def override_session(session_factory):
         yield
     finally:
         app.dependency_overrides.pop(get_session, None)
+
+
+@pytest.fixture
+def override_admin():
+    from types import SimpleNamespace
+
+    from app.auth import get_current_user
+    from app.main import app
+
+    admin = SimpleNamespace(
+        id=1,
+        username="test-admin",
+        role="admin",
+        is_active=True,
+        hashed_password="not-used-by-these-tests",
+    )
+    app.dependency_overrides[get_current_user] = lambda: admin
+    try:
+        yield admin
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)

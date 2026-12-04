@@ -10,10 +10,11 @@ From this directory, using Python 3.11 or later:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload
+cp -n .env.example .env
+python -m uvicorn app.main:app --reload --port 8001
 ```
 
-In VS Code, open the `NetPulse` folder and use **Python: Select Interpreter** to select `.venv/bin/python`. Open <http://127.0.0.1:8000/docs> for Swagger UI, <http://127.0.0.1:8000/openapi.json> for the contract, or <http://127.0.0.1:8000/health> for the health check. FastAPI generates OpenAPI from the route declarations and Pydantic models; Swagger UI displays that generated contract.
+In VS Code, open the `NetPulse` folder and use **Python: Select Interpreter** to select `.venv/bin/python`. Set distinct 12-128 character `DEMO_ADMIN_PASSWORD` and `DEMO_VIEWER_PASSWORD` values in your ignored `.env` file before running the user seed script. Do not send passwords in chat or commit `.env`. Open <http://127.0.0.1:8001/docs> for Swagger UI, <http://127.0.0.1:8001/openapi.json> for the contract, or <http://127.0.0.1:8001/health> for the health check.
 
 ## Swagger walkthrough
 
@@ -78,7 +79,16 @@ npm run build
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal. The development server proxies `/devices` to the backend on port 8000. Use **Add Device** to register a device with an ID, name, type, and IPv4 address; new devices start online. Device IDs must be 2-32 ASCII letters and numbers and include at least one of each. Names are trimmed, internal whitespace is normalized, control characters are rejected, and names are limited to 100 characters. Only string-form IPv4 addresses are accepted, and unexpected request fields are rejected. The backend remains authoritative even if client-side validation is bypassed. Search and combine status and type filters in the inventory, or clear them to show all devices. Summary cards always reflect the full inventory.
+Open the Vite URL shown in the terminal. The development server proxies `/auth`, `/devices`, and `/analytics` to the backend on port 8001. Use **Add Device** to register a device with an ID, name, type, and IPv4 address; new devices start online. Device IDs must be 2-32 ASCII letters and numbers and include at least one of each. Names are trimmed, internal whitespace is normalized, control characters are rejected, and names are limited to 100 characters. Only string-form IPv4 addresses are accepted, and unexpected request fields are rejected. The backend remains authoritative even if client-side validation is bypassed. Search and combine status and type filters in the inventory, or clear them to show all devices. Summary cards always reflect the full inventory.
+
+## Frontend authentication
+
+The React app starts at the login page and keeps its bearer token and user profile in React memory only; refresh or logout clears the session. It calls `POST /auth/login`, then `GET /auth/me`, before mounting the protected dashboard. Admins see device registration and status controls; viewers see read-only inventory. The API remains the authorization boundary. Set distinct `DEMO_ADMIN_PASSWORD` and `DEMO_VIEWER_PASSWORD` values of 12-128 characters in ignored `.env`, then run `python -m scripts.seed_users`. The script stores Argon2 hashes only, prints no secrets, and skips existing usernames without overwriting them. Do not send passwords in chat or commit `.env`.
+
+```bash
+python -m scripts.seed_users
+python -m scripts.seed_users
+```
 
 ## Tests
 
@@ -93,7 +103,7 @@ Tests use fresh in-memory repositories or temporary SQLite files, never the live
 NetPulse writes one JSON object per application event. Fields include `event`, `level`, `timestamp`, `request_id`, and, for device events, `device_id`. A request ID identifies one HTTP request; a device ID identifies a device across many requests. Send an `X-Request-ID` containing 1-64 ASCII letters, digits, underscores or hyphens, or let the server generate one. The response returns the accepted or generated ID.
 
 ```bash
-curl -i -X PATCH http://127.0.0.1:8000/devices/RTR401/status \
+curl -i -X PATCH http://127.0.0.1:8001/devices/RTR401/status \
   -H 'Content-Type: application/json' -H 'X-Request-ID: lab-trace-401' \
   -d '{"status":"offline"}'
 ```
@@ -101,6 +111,10 @@ curl -i -X PATCH http://127.0.0.1:8000/devices/RTR401/status \
 Create the device first and use a fresh ID if it already exists. Search application logs for `lab-trace-401` to correlate `device_status_changed`, `offline_alert_created`, and `request_completed`. The completion event includes the method, route template, status code, and duration in milliseconds. Business events indicate work staged in the request; the completion status shows whether the transaction succeeded. INFO records normal work, WARNING records handled 404/409 errors, and ERROR records unexpected failures with a sanitized stack trace.
 
 Never log request bodies, passwords, tokens, personal data, connection strings or untrusted exception messages. The case-insensitive redactor masks top-level `password`, `token`, `api_key`, `authorization`, and `secret` fields only; it is a last-resort safety net, not protection for nested structures or secrets embedded in other values. Use safe device identifiers and keep credentials out of URLs. Uvicorn's separate access and error logs are not processed by this redactor: use `--no-access-log` to disable access lines, and avoid putting secrets in exception messages that the server might report.
+
+## User data model
+
+The `users` table stores a unique indexed username, an Argon2 password hash, an `admin` or `viewer` role, an active flag, and a UTC creation timestamp. `POST /auth/login` verifies credentials and returns a 30-minute HS256 bearer token; `GET /auth/me` returns the active user's safe profile without a password hash. Device and analytics reads require authentication; device creation and status updates require the `admin` role. Health, docs/OpenAPI, and login stay public. `scripts/seed_users.py` reads local demo passwords from ignored `.env`, hashes them, and skips existing usernames. Development generates a random signing key in `.env`; production must provide `JWT_SECRET_KEY` and set `CORS_ORIGINS` to its actual frontend origins. See [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md) for route access and review limits.
 
 ## Architecture
 
